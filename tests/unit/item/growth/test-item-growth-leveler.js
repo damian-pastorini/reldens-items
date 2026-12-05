@@ -23,19 +23,19 @@ describe('ItemGrowthLeveler', () => {
     let recordedEvents = [
         ItemsEvents.UNEQUIP_ITEM,
         ItemsEvents.GROWTH_LEVEL_UP,
-        ItemsEvents.UPDATE_ITEM,
+        ItemsEvents.GROWTH_LEVEL_UP_AFTER,
         ItemsEvents.EQUIP_ITEM,
         ItemsEvents.GROWTH_EXPERIENCE_ADDED
     ];
     let levelUpWithoutEquipmentEvents = [
         ItemsEvents.GROWTH_LEVEL_UP,
-        ItemsEvents.UPDATE_ITEM,
+        ItemsEvents.GROWTH_LEVEL_UP_AFTER,
         ItemsEvents.GROWTH_EXPERIENCE_ADDED
     ];
     let notRequiredEquipmentCustomData = sc.toJsonString({growth: Object.assign({}, growth, {requireEquipped: false})});
     let levelUpFailures = [
         {failedEvent: ItemsEvents.GROWTH_LEVEL_UP, stepName: ItemsEvents.GROWTH_LEVEL_UP, ownerAttack: 25},
-        {failedEvent: ItemsEvents.UPDATE_ITEM, stepName: ItemsEvents.UPDATE_ITEM, ownerAttack: 25},
+        {failedEvent: ItemsEvents.GROWTH_LEVEL_UP_AFTER, stepName: ItemsEvents.GROWTH_LEVEL_UP_AFTER, ownerAttack: 25},
         {failedEvent: ItemsEvents.EQUIP_ITEM, stepName: 'equip', ownerAttack: 10}
     ];
     let manager;
@@ -139,7 +139,7 @@ describe('ItemGrowthLeveler', () => {
             assert.strictEqual(manager.owner.stats.atk, 20);
         });
 
-        it('should level up an equipped item: unequip, scale, notify, update and equip it again', async () => {
+        it('should level up an equipped item: unequip, scale, fire the level up and its after event, equip it again', async () => {
             let sword = TestHelpers.createGrowingSword(manager);
             leveler.initializeItem(sword, 1, 4);
             await sword.equip();
@@ -154,12 +154,20 @@ describe('ItemGrowthLeveler', () => {
                     ownerAttack: manager.owner.stats.atk
                 });
             }, 'levelUpState');
-            let updatedNotes = [];
-            manager.listenEvent(ItemsEvents.UPDATE_ITEM, (item) => updatedNotes.push(item.levelUpNote), 'updateState');
+            let levelUpAfterNotes = [];
+            manager.listenEvent(
+                ItemsEvents.GROWTH_LEVEL_UP_AFTER,
+                (item) => levelUpAfterNotes.push(item.levelUpNote),
+                'levelUpAfterState'
+            );
             assert.strictEqual(await leveler.addItemExperience(sword, 10), true);
             assert.deepStrictEqual(firedEvents.map(firedEvent => firedEvent.eventName), recordedEvents);
             assert.deepStrictEqual(levelUpStates, [{growthLevel: 2, equipped: false, attackValue: 15, ownerAttack: 10}]);
-            assert.deepStrictEqual(updatedNotes, ['level 2']);
+            assert.deepStrictEqual(levelUpAfterNotes, ['level 2']);
+            assert.deepStrictEqual(
+                firedEvents.filter(firedEvent => ItemsEvents.GROWTH_LEVEL_UP_AFTER === firedEvent.eventName),
+                [{eventName: ItemsEvents.GROWTH_LEVEL_UP_AFTER, args: [sword]}]
+            );
             assert.deepStrictEqual([...firedEvents].pop().args, [sword, 5]);
             assert.strictEqual(sword.growthLevel, 2);
             assert.strictEqual(sword.growthExperience, 9);
