@@ -13,6 +13,7 @@ const ItemBase = require('../../../lib/item/type/item-base');
 const ItemSingle = require('../../../lib/item/type/single');
 const ItemsManager = require('../../../lib/manager');
 const ItemsConst = require('../../../lib/constants');
+const ItemsEvents = require('../../../lib/items-events');
 const { TestHelpers } = require('../../utils/test-helpers');
 const { BaseItemsFixtures } = require('../../fixtures/items/base-items');
 const { MockOwner } = require('../../fixtures/mocks/mock-owner');
@@ -251,6 +252,40 @@ describe('ExchangePlatform', () => {
             platform.cancelExchange();
             assert.strictEqual(platform.inventories.A, null);
             assert.strictEqual(platform.inventories.B, null);
+        });
+
+        it('should emit before cancel with the unlocked inventories and canceled after the reset, once per cancel', async () => {
+            let cancelEvents = [];
+            let onBeforeCancel = (eventData) => cancelEvents.push([
+                ItemsEvents.EXCHANGE.BEFORE_CANCEL,
+                eventData.exchangePlatform === platform,
+                eventData.exchangePlatform.inventories.A === inventoryA,
+                eventData.exchangePlatform.inventories.B === inventoryB,
+                inventoryA.locked,
+                inventoryB.locked
+            ]);
+            let onCanceled = (eventData) => cancelEvents.push([
+                ItemsEvents.EXCHANGE.CANCELED,
+                eventData.exchangePlatform === platform,
+                eventData.exchangePlatform.inventories.A,
+                eventData.exchangePlatform.inventories.B
+            ]);
+            platform.events.on(ItemsEvents.EXCHANGE.BEFORE_CANCEL, onBeforeCancel);
+            platform.events.on(ItemsEvents.EXCHANGE.CANCELED, onCanceled);
+            platform.initializeExchangeBetween({inventoryA, inventoryB});
+            platform.cancelExchange();
+            platform.initializeExchangeBetween({inventoryA, inventoryB});
+            let sameInventoriesResult = await platform.executeExchangeFromTo('A', 'A');
+            platform.events.off(ItemsEvents.EXCHANGE.BEFORE_CANCEL, onBeforeCancel);
+            platform.events.off(ItemsEvents.EXCHANGE.CANCELED, onCanceled);
+            let cancelSteps = [
+                [ItemsEvents.EXCHANGE.BEFORE_CANCEL, true, true, true, false, false],
+                [ItemsEvents.EXCHANGE.CANCELED, true, null, null]
+            ];
+            assert.deepStrictEqual(
+                [cancelEvents, sameInventoriesResult, platform.inventories],
+                [[...cancelSteps, ...cancelSteps], {A: null, B: null}, {A: null, B: null}]
+            );
         });
     });
 

@@ -9,9 +9,11 @@ const assert = require('node:assert');
 const Usable = require('../../../../lib/item/type/usable');
 const ItemsManager = require('../../../../lib/manager');
 const ItemsConst = require('../../../../lib/constants');
+const ItemsEvents = require('../../../../lib/items-events');
 const { TestHelpers } = require('../../../utils/test-helpers');
 const { UsableItemsFixtures } = require('../../../fixtures/items/usable-items');
 const { MockOwner } = require('../../../fixtures/mocks/mock-owner');
+const { Logger } = require('@reldens/utils');
 
 describe('Usable', () => {
     let mockOwner;
@@ -125,6 +127,73 @@ describe('Usable', () => {
             item.removeAfterUse = false;
             await item.executeItem();
             assert.strictEqual(applyCalled, 1);
+        });
+
+        it('should fire the executed item once per execution, after the quantity decrease of a used unit', async () => {
+            let executedEvents = [];
+            let item = new Usable({...UsableItemsFixtures.healthPotion, manager: manager, modifiers: {}, qty: 3});
+            await manager.addItem(item);
+            manager.listenEvent(
+                ItemsEvents.EXECUTED_ITEM,
+                (executedItem) => executedEvents.push([executedItem === item, executedItem.qty]),
+                'record.executedItem'
+            );
+            await item.executeItem(true);
+            await item.executeItem(false);
+            item.removeAfterUse = false;
+            await item.executeItem(true);
+            assert.deepStrictEqual(executedEvents, [[true, 2], [true, 2], [true, 2]]);
+        });
+
+        it('should release the unit reservation, fire the decrease failed event and reject when the quantity decrease throws', async () => {
+            let item = new Usable({...UsableItemsFixtures.healthPotion, manager: manager, modifiers: {}, qty: 2});
+            await manager.addItem(item);
+            let listenerError = TestHelpers.listenFailure(manager, ItemsEvents.MODIFY_ITEM_QTY);
+            let firedEvents = TestHelpers.recordEvents(
+                manager,
+                [ItemsEvents.EXECUTED_ITEM, ItemsEvents.EXECUTED_ITEM_QTY_DECREASE_FAILED]
+            );
+            await assert.rejects(item.use(mockOwner), listenerError);
+            assert.deepStrictEqual(
+                [
+                    item.qty,
+                    item.reservedQtyDecrease,
+                    item.currentUses,
+                    firedEvents.map(firedEvent => [firedEvent.eventName, firedEvent.args[0] === item, firedEvent.args[1]])
+                ],
+                [1, 0, 1, [[ItemsEvents.EXECUTED_ITEM_QTY_DECREASE_FAILED, true, listenerError]]]
+            );
+        });
+
+        it('should log a failed delayed execution and reject nothing from its timer', async () => {
+            let item = new Usable({
+                ...UsableItemsFixtures.healthPotion,
+                manager: manager,
+                modifiers: {},
+                qty: 2,
+                execTimeOut: 1000
+            });
+            await manager.addItem(item);
+            let listenerError = TestHelpers.listenFailure(manager, ItemsEvents.MODIFY_ITEM_QTY);
+            let scheduledTimers = [];
+            let loggedErrors = [];
+            let originals = {setTimeout: global.setTimeout, loggerError: Logger.error};
+            global.setTimeout = (timerCallback, delayMs) => scheduledTimers.push({timerCallback, delayMs});
+            Logger.error = (...logArgs) => loggedErrors.push(logArgs);
+            let runError = false;
+            try {
+                await item.use(mockOwner);
+                await scheduledTimers.find(scheduledTimer => 1000 === scheduledTimer.delayMs).timerCallback();
+            } catch(error) {
+                runError = error;
+            }
+            global.setTimeout = originals.setTimeout;
+            Logger.error = originals.loggerError;
+            assert.strictEqual(runError, false);
+            assert.deepStrictEqual(
+                [loggedErrors, item.reservedQtyDecrease],
+                [[['Delayed execution of item "'+item.getInventoryId()+'" failed.', listenerError]], 0]
+            );
         });
     });
 });

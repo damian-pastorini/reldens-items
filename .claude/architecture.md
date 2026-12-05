@@ -301,6 +301,8 @@ Consumable/usable items with execute functionality.
 **Events Fired:**
 - `EXECUTING_ITEM` - Before execution
 - `EXECUTED_ITEM` - After execution
+- `EXECUTED_ITEM_QTY_DECREASE_FAILED` - The quantity decrease of a used unit threw after the modifiers were applied
+  (`item, error`), the error is thrown again and `EXECUTED_ITEM` is not fired
 
 **Use Cases:**
 - Health potions
@@ -384,8 +386,8 @@ loads them, passes them to `initializeItem()` and saves them on `GROWTH_EXPERIEN
   adds the item share of the experience, levels the item up when it reached a new level and fires
   `GROWTH_EXPERIENCE_ADDED` (item, item experience)
 - `levelUpItem(item, reachedLevel)` - Unequips an equipped item, sets the level, scales the modifiers, fires
-  `GROWTH_LEVEL_UP` (item, its listeners can still change the item data before it is sent) and `UPDATE_ITEM` (item, the
-  Sender sends the update action) and equips the item again; a failed unequip stops it (level and modifiers unchanged)
+  `GROWTH_LEVEL_UP` (item, its listeners can still change the item data before it is sent) and `GROWTH_LEVEL_UP_AFTER`
+  (item, the Sender sends the item growth action) and equips the item again; a failed unequip stops it (level and modifiers unchanged)
 - `runGrowthStep(item, stepName, step)` - Runs a growth step, a failure is logged and stored as the manager `lastError`
   (`items.growth.stepFailed`, data `{itemUid, stepName}`) and returns false
 - `scaleModifiers(item)` - Sets every scalable modifier value for the item level from its original value
@@ -527,8 +529,9 @@ Server-side message sender for client updates.
 - Listens to manager events
 - Sends item updates to client
 - Formats messages for client consumption
-- Sends `ACTION_UPDATE` on `UPDATE_ITEM` (`sendUpdateItemData(item)`), by default with the item `id`, `key`,
-  `growthLevel` and `growthExperience` (more properties can be added to `sendProperties[ACTION_UPDATE].send`)
+- Sends `ACTION_ITEM_GROWTH` on `GROWTH_LEVEL_UP_AFTER` (`sendItemGrowthData(item)`), by default with the item `id`,
+  `key`, `growthLevel` and `growthExperience` (more properties can be added to
+  `sendProperties[ACTION_ITEM_GROWTH].send`); an integration that loads a stored growth calls `sendItemGrowthData(item)`
 
 ### Receiver (`lib/client/receiver.js`)
 
@@ -538,8 +541,8 @@ Client-side message receiver for server updates.
 - Receives item updates from server
 - Updates client-side item state
 - Triggers client-side events
-- `onUpdateItem(message)` handles `ACTION_UPDATE`: updates the existing client item with `updateProperties()` and fires
-  `UPDATE_ITEM` on the client manager (a missing item is logged in `recieveErrorsLog`)
+- `onItemGrowth(message)` handles `ACTION_ITEM_GROWTH`: updates the existing client item with `updateProperties()` and
+  fires `ITEM_GROWTH_RECEIVED` on the client manager (a missing item is logged in `recieveErrorsLog`)
 - `processMessage(message)` awaits the action method and returns its result; a failed action (a rejected listener or a
   missing equipment item) is logged and stored in `recieveErrorsLog` under its method name, and it returns false
 
@@ -617,7 +620,7 @@ Event name constants for the entire system.
 - Manager events (MANAGER_INIT)
 - Inventory events (ADD_ITEM, REMOVE_ITEM, MODIFY_ITEM_QTY, SET_ITEMS, SET_GROUPS)
 - Equipment events (EQUIP_ITEM, UNEQUIP_ITEM, EQUIP_BEFORE, EQUIP)
-- Item update and growth events (UPDATE_ITEM, GROWTH_LEVEL_UP, GROWTH_EXPERIENCE_ADDED)
+- Item growth events (GROWTH_LEVEL_UP, GROWTH_LEVEL_UP_AFTER, ITEM_GROWTH_RECEIVED, GROWTH_EXPERIENCE_ADDED)
 - Exchange events (INITIALIZED, CANCELED, ITEM_PUSHED, ITEM_REMOVE, CONFIRM, FINALIZED, etc.)
 - Item execution events (EXECUTING_ITEM, EXECUTED_ITEM)
 - Validation events (VALIDATE)

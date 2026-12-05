@@ -82,7 +82,7 @@ npm test
 **ItemGrowthLeveler** (`lib/item/growth/item-growth-leveler.js`):
 - Grows the items with a `growth` custom data with the experience gained by their owner
 - `initializeItem()` with the stored level and experience, `addOwnerExperience()` on every experience gained
-- A level up unequips an equipped item, scales its modifiers, fires `GROWTH_LEVEL_UP` and `UPDATE_ITEM` and equips it
+- A level up unequips an equipped item, scales its modifiers, fires `GROWTH_LEVEL_UP` and `GROWTH_LEVEL_UP_AFTER` and equips it
   again; `GROWTH_EXPERIENCE_ADDED` follows every experience added (the integration persists the growth there)
 - The experience added to the same item runs in order (the experience received during a level up is never lost); a
   failed step is stored as the manager `lastError` (`items.growth.stepFailed`): a failed unequip stops the level up, the
@@ -126,13 +126,15 @@ npm test
 - Server-side message sender
 - Sends item updates to client
 - Event-driven communication
-- `UPDATE_ITEM` sends `ACTION_UPDATE` with the configured properties of an existing item
+- `GROWTH_LEVEL_UP_AFTER` sends `ACTION_ITEM_GROWTH` (`sendItemGrowthData()`) with the configured growth properties
+  of the item
 
 **Receiver** (`lib/client/receiver.js`):
 - Client-side message receiver
 - Processes server item updates
 - Updates client-side state
-- `ACTION_UPDATE` updates the existing client item (`ItemBase.updateProperties()`) and fires `UPDATE_ITEM`
+- `ACTION_ITEM_GROWTH` (`onItemGrowth()`) updates the existing client item (`ItemBase.updateProperties()`) and fires
+  `ITEM_GROWTH_RECEIVED`
 - `processMessage()` awaits the action method and returns its result; a failed action is logged and stored in
   `recieveErrorsLog` under its method name, and it returns false
 
@@ -161,8 +163,8 @@ npm test
 
 **ItemsEvents** (`lib/items-events.js`):
 - Event name constants
-- Events: MANAGER_INIT, ADD_ITEM, REMOVE_ITEM, MODIFY_ITEM_QTY, EQUIP_ITEM, UNEQUIP_ITEM, UPDATE_ITEM, GROWTH_LEVEL_UP,
-  GROWTH_EXPERIENCE_ADDED, EXCHANGE events, etc.
+- Events: MANAGER_INIT, ADD_ITEM, REMOVE_ITEM, MODIFY_ITEM_QTY, EQUIP_ITEM, UNEQUIP_ITEM, GROWTH_LEVEL_UP,
+  GROWTH_LEVEL_UP_AFTER, ITEM_GROWTH_RECEIVED, GROWTH_EXPERIENCE_ADDED, EXCHANGE events, etc.
 
 **Constants** (`lib/constants.js`):
 - Item type constants

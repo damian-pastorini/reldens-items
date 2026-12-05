@@ -25,23 +25,23 @@ describe('Receiver', () => {
     beforeEach(() => {
         owner = new MockOwner();
         receiver = new Receiver({owner, eventsManager: new EventsManager()});
-        clientEvents = TestHelpers.recordEvents(receiver.manager, [ItemsEvents.UPDATE_ITEM]);
+        clientEvents = TestHelpers.recordEvents(receiver.manager, [ItemsEvents.ITEM_GROWTH_RECEIVED]);
     });
 
-    describe('update item', () => {
-        it('should handle the update action by default and skip it when the defaults are avoided', () => {
-            assert.strictEqual(receiver.actions[ItemsConst.ACTION_UPDATE], 'onUpdateItem');
+    describe('item growth', () => {
+        it('should handle the item growth action by default and skip it when the defaults are avoided', () => {
+            assert.strictEqual(receiver.actions[ItemsConst.ACTION_ITEM_GROWTH], 'onItemGrowth');
             let customReceiver = new Receiver({owner, avoidDefaults: true, eventsManager: new EventsManager()});
-            assert.strictEqual(sc.hasOwn(customReceiver.actions, ItemsConst.ACTION_UPDATE), false);
+            assert.strictEqual(sc.hasOwn(customReceiver.actions, ItemsConst.ACTION_ITEM_GROWTH), false);
         });
 
-        it('should update the existent item, spread its custom data and fire the item update', async () => {
+        it('should update the grown item, spread its custom data and fire the item growth received', async () => {
             let clientSword = new Equipment(
                 {...EquipmentItemsFixtures.growingSword, manager: receiver.manager, uid: 'sword-uid'}
             );
             await receiver.manager.setItems({'sword-uid': clientSword});
             let message = {
-                act: ItemsConst.ACTION_UPDATE,
+                act: ItemsConst.ACTION_ITEM_GROWTH,
                 owner: owner.id,
                 item: {
                     'idx': 'sword-uid',
@@ -52,45 +52,45 @@ describe('Receiver', () => {
                     customData: {modifiersDisplay: ['+15 atk'], growthLevel: 2}
                 }
             };
-            assert.strictEqual(await receiver.onUpdateItem(message), true);
+            assert.strictEqual(await receiver.onItemGrowth(message), true);
             assert.strictEqual(clientSword.growthLevel, 2);
             assert.strictEqual(clientSword.growthExperience, 9);
             assert.deepStrictEqual(clientSword.modifiersDisplay, ['+15 atk']);
             assert.strictEqual(clientSword.getInventoryId(), 'sword-uid');
-            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.UPDATE_ITEM, args: [clientSword]}]);
+            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.ITEM_GROWTH_RECEIVED, args: [clientSword]}]);
             assert.deepStrictEqual(receiver.recieveErrorsLog, []);
         });
 
-        it('should log the update of a missing item without firing the item update', async () => {
-            let message = {act: ItemsConst.ACTION_UPDATE, owner: owner.id, item: {'idx': 'missing-uid', growthLevel: 2}};
-            assert.strictEqual(await receiver.onUpdateItem(message), false);
+        it('should log the growth of a missing item without firing the item growth received', async () => {
+            let message = {act: ItemsConst.ACTION_ITEM_GROWTH, owner: owner.id, item: {'idx': 'missing-uid', growthLevel: 2}};
+            assert.strictEqual(await receiver.onItemGrowth(message), false);
             assert.deepStrictEqual(receiver.recieveErrorsLog, [
-                {'Error receiver onUpdateItem.': 'Item not found: missing-uid'}
+                {'Error receiver onItemGrowth.': 'Item not found: missing-uid'}
             ]);
             assert.deepStrictEqual(clientEvents, []);
         });
 
-        it('should log the update message without item data without firing the item update', async () => {
-            assert.strictEqual(await receiver.onUpdateItem({act: ItemsConst.ACTION_UPDATE, owner: owner.id}), false);
-            assert.strictEqual(await receiver.onUpdateItem({act: ItemsConst.ACTION_UPDATE, item: null}), false);
+        it('should log the growth message without item data without firing the item growth received', async () => {
+            assert.strictEqual(await receiver.onItemGrowth({act: ItemsConst.ACTION_ITEM_GROWTH, owner: owner.id}), false);
+            assert.strictEqual(await receiver.onItemGrowth({act: ItemsConst.ACTION_ITEM_GROWTH, item: null}), false);
             assert.deepStrictEqual(receiver.recieveErrorsLog, [
-                {'Error receiver onUpdateItem.': 'Item not found: '},
-                {'Error receiver onUpdateItem.': 'Item not found: '}
+                {'Error receiver onItemGrowth.': 'Item not found: '},
+                {'Error receiver onItemGrowth.': 'Item not found: '}
             ]);
             assert.deepStrictEqual(clientEvents, []);
         });
 
-        it('should keep the updated item and log the error of a failed item update listener', async () => {
+        it('should keep the grown item and log the error of a failed item growth received listener', async () => {
             let clientSword = new Equipment(
                 {...EquipmentItemsFixtures.growingSword, manager: receiver.manager, uid: 'sword-uid'}
             );
             await receiver.manager.setItems({'sword-uid': clientSword});
-            let listenerError = TestHelpers.listenFailure(receiver.manager, ItemsEvents.UPDATE_ITEM);
-            let message = {act: ItemsConst.ACTION_UPDATE, owner: owner.id, item: {'idx': 'sword-uid', growthLevel: 2}};
+            let listenerError = TestHelpers.listenFailure(receiver.manager, ItemsEvents.ITEM_GROWTH_RECEIVED);
+            let message = {act: ItemsConst.ACTION_ITEM_GROWTH, owner: owner.id, item: {'idx': 'sword-uid', growthLevel: 2}};
             assert.strictEqual(await receiver.processMessage(message), false);
             assert.strictEqual(clientSword.growthLevel, 2);
-            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.UPDATE_ITEM, args: [clientSword]}]);
-            assert.deepStrictEqual(receiver.recieveErrorsLog, [{'Error receiver onUpdateItem.': listenerError}]);
+            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.ITEM_GROWTH_RECEIVED, args: [clientSword]}]);
+            assert.deepStrictEqual(receiver.recieveErrorsLog, [{'Error receiver onItemGrowth.': listenerError}]);
         });
 
         it('should replicate a server item level up with the sender messages', async () => {
@@ -108,7 +108,7 @@ describe('Receiver', () => {
                 ItemsConst.ACTION_MOD_APPLIED,
                 ItemsConst.ACTION_UNEQUIP,
                 ItemsConst.ACTION_MOD_REVERTED,
-                ItemsConst.ACTION_UPDATE,
+                ItemsConst.ACTION_ITEM_GROWTH,
                 ItemsConst.ACTION_EQUIP,
                 ItemsConst.ACTION_MOD_APPLIED
             ]);
@@ -119,7 +119,7 @@ describe('Receiver', () => {
             assert.strictEqual(clientSword.growthLevel, serverSword.growthLevel);
             assert.strictEqual(clientSword.growthExperience, serverSword.growthExperience);
             assert.strictEqual(clientSword.equipped, true);
-            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.UPDATE_ITEM, args: [clientSword]}]);
+            assert.deepStrictEqual(clientEvents, [{eventName: ItemsEvents.ITEM_GROWTH_RECEIVED, args: [clientSword]}]);
             assert.deepStrictEqual(receiver.recieveErrorsLog, []);
         });
     });
