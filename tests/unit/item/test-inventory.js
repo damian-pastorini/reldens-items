@@ -488,6 +488,43 @@ describe('Inventory', () => {
                 ItemsConst.ERROR_CODES.ITEM_QTY_LIMIT_EXCEEDED
             );
         });
+
+        it('should fire the quantity change once per change, before the auto remove at zero or keeping the item', async () => {
+            let qtyChanges = [];
+            let item = new ItemBase({...BaseItemsFixtures.basicItem, qty: 3, manager: manager});
+            await inventory.addItem(item);
+            let itemUid = item.getInventoryId();
+            inventory.listenEvent(
+                ItemsEvents.MODIFY_ITEM_QTY,
+                (changedItem, changedInventory, op, key, qty) => qtyChanges.push([
+                    changedItem === item,
+                    changedInventory === inventory,
+                    op,
+                    key === itemUid,
+                    qty,
+                    changedItem.qty,
+                    Object.keys(changedInventory.items).length
+                ]),
+                'record.modifyItemQty'
+            );
+            let results = [await inventory.decreaseItemQty(itemUid, 1)];
+            item.autoRemoveItemOnZeroQty = false;
+            results.push(await inventory.setItemQty(itemUid, 0));
+            item.autoRemoveItemOnZeroQty = true;
+            results.push(await inventory.decreaseItemQty(itemUid, 0));
+            assert.deepStrictEqual(
+                [results, qtyChanges, Object.keys(inventory.items)],
+                [
+                    [true, true, true],
+                    [
+                        [true, true, ItemsConst.DECREASE, true, 1, 2, 1],
+                        [true, true, ItemsConst.SET, true, 0, 0, 1],
+                        [true, true, ItemsConst.DECREASE, true, 0, 0, 1]
+                    ],
+                    []
+                ]
+            );
+        });
     });
 
     describe('setItems', () => {
