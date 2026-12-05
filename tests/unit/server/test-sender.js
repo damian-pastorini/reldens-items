@@ -27,21 +27,21 @@ describe('Sender', () => {
         itemsServer = new ItemsServer({owner, client: messagesClient, eventsManager: new EventsManager()});
     });
 
-    describe('update item', () => {
+    describe('item growth', () => {
         it('should send the item id, key, growth level and growth experience by default', () => {
-            assert.deepStrictEqual(itemsServer.client.sendProperties[ItemsConst.ACTION_UPDATE], {
+            assert.deepStrictEqual(itemsServer.client.sendProperties[ItemsConst.ACTION_ITEM_GROWTH], {
                 behavior: ItemsConst.BEHAVIOR_SEND,
                 send: ['id', 'key', 'growthLevel', 'growthExperience']
             });
         });
 
-        it('should send the update action when the item update event is fired', async () => {
+        it('should send the item growth action once when the growth level up after event is fired', async () => {
             let sword = TestHelpers.createGrowingSword(itemsServer.manager);
             sword.growthLevel = 2;
             sword.growthExperience = 9;
-            await itemsServer.manager.fireEvent(ItemsEvents.UPDATE_ITEM, sword);
+            await sword.fireEvent(ItemsEvents.GROWTH_LEVEL_UP_AFTER, sword);
             assert.deepStrictEqual(messagesClient.sentMessages, [{
-                act: ItemsConst.ACTION_UPDATE,
+                act: ItemsConst.ACTION_ITEM_GROWTH,
                 owner: owner.id,
                 item: {
                     idx: sword.getInventoryId(),
@@ -54,13 +54,13 @@ describe('Sender', () => {
             }]);
         });
 
-        it('should send the properties added to the update action', async () => {
-            itemsServer.client.sendProperties[ItemsConst.ACTION_UPDATE].send.push('customData');
+        it('should send the properties added to the item growth action', async () => {
+            itemsServer.client.sendProperties[ItemsConst.ACTION_ITEM_GROWTH].send.push('customData');
             let sword = TestHelpers.createGrowingSword(itemsServer.manager);
             sword.growthLevel = 2;
             sword.growthExperience = 9;
             sword.customData = {modifiersDisplay: ['+15 atk'], growthLevel: 2};
-            await itemsServer.client.sendUpdateItemData(sword);
+            await itemsServer.client.sendItemGrowthData(sword);
             assert.deepStrictEqual(
                 [...messagesClient.sentMessages].pop().item.customData,
                 {modifiersDisplay: ['+15 atk'], growthLevel: 2}
@@ -69,36 +69,36 @@ describe('Sender', () => {
 
         it('should send only the existent properties of an item that does not grow', async () => {
             let basicItem = new ItemBase({...BaseItemsFixtures.basicItem, manager: itemsServer.manager});
-            await itemsServer.client.sendUpdateItemData(basicItem);
+            await itemsServer.client.sendItemGrowthData(basicItem);
             assert.deepStrictEqual(
                 [...messagesClient.sentMessages].pop().item,
                 {idx: basicItem.getInventoryId(), id: basicItem.id, key: basicItem.key}
             );
         });
 
-        it('should reject the update when the client fails to send it', async () => {
+        it('should reject the item growth when the client fails to send it', async () => {
             let sendError = new Error('Client send failed.');
             messagesClient.send = async () => {
                 throw sendError;
             };
             let sword = TestHelpers.createGrowingSword(itemsServer.manager);
-            await assert.rejects(itemsServer.client.sendUpdateItemData(sword), sendError);
+            await assert.rejects(itemsServer.client.sendItemGrowthData(sword), sendError);
             assert.deepStrictEqual(messagesClient.sentMessages, []);
         });
 
-        it('should not send the update without a client able to send it', async () => {
+        it('should not send the item growth without a client able to send it', async () => {
             let clientWithoutBroadcast = {send: async (message) => message};
             let serverWithoutBroadcast = new ItemsServer(
                 {owner, client: clientWithoutBroadcast, eventsManager: new EventsManager()}
             );
             let sword = TestHelpers.createGrowingSword(serverWithoutBroadcast.manager);
-            assert.strictEqual(await serverWithoutBroadcast.client.sendUpdateItemData(sword), false);
+            assert.strictEqual(await serverWithoutBroadcast.client.sendItemGrowthData(sword), false);
         });
 
-        it('should not send the update of an item from another owner', async () => {
+        it('should not send the item growth of an item from another owner', async () => {
             let otherManager = new ItemsManager({owner: new MockOwner('other-owner'), eventsManager: new EventsManager()});
             let otherSword = TestHelpers.createGrowingSword(otherManager);
-            assert.strictEqual(await itemsServer.client.sendUpdateItemData(otherSword), false);
+            assert.strictEqual(await itemsServer.client.sendItemGrowthData(otherSword), false);
             assert.deepStrictEqual(messagesClient.sentMessages, []);
         });
     });
